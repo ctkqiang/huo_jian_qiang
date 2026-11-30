@@ -65,3 +65,5 @@ go/pkg/mod/
 *.tmp
 
 data/
+# 字典与运行产物
+downloads/

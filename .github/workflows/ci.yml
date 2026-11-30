@@ -1,0 +1,163 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  # Go 工具链行为在三平台上保持一致：不隐式启用 cgo（Windows 没有 gcc 时
+  # go test 曾因此直接失败），需要 cgo 的 race 检测在单独步骤里显式开启。
+  CGO_ENABLED: "0"
+  GOFLAGS: "-mod=mod"
+
+jobs:
+  test:
+    name: test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            race: true
+          - os: macos-latest
+            race: false
+          - os: windows-latest
+            race: false
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: 环境诊断
+        shell: bash
+        run: |
+          go version
+          go env GOOS GOARCH CGO_ENABLED GOCACHE GOMODCACHE
+          echo "--- go.mod ---"
+          cat go.mod
+
+      - name: go mod download
+        run: go mod download
+
+      - name: gofmt
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          unformatted="$(gofmt -l .)"
+          if [ -n "$unformatted" ]; then
+            echo "以下文件未格式化："
+            echo "$unformatted"
+            exit 1
+          fi
+
+      - name: go vet
+        run: go vet ./...
+
+      - name: go build
+        run: go build -trimpath ./...
+
+      # Linux 用 race 检测并发问题；macOS/Windows 保持纯静态构建的普通测试。
+      - name: go test (race, linux)
+        if: matrix.race
+        env:
+          CGO_ENABLED: "1"
+        shell: bash
+        run: |
+          set -o pipefail
+          go test -race -count=1 -timeout 300s ./... 2>&1 | tee test-race.log
+
+      - name: go test (macos/windows)
+        if: ${{ !matrix.race }}
+        shell: bash
+        run: |
+          set -o pipefail
+          go test -count=1 -timeout 300s ./... 2>&1 | tee test.log
+
+      - name: 上传测试日志（失败时）
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-log-${{ matrix.os }}
+          path: |
+            test.log
+            test-race.log
+          if-no-files-found: ignore
+          retention-days: 7
+
+  smoke:
+    name: cli smoke
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: 构建并跑命令行冒烟
+        shell: bash
+        run: |
+          set -e
+          make build
+          make smoke
+
+  cross:
+    name: cross-build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      # 覆盖发布矩阵的全部目标（含 Termux 的 android/arm64），
+      # 任何平台编译失败都在 PR 阶段暴露，而不是等到发版。
+      - name: build all targets
+        shell: bash
+        run: |
+          set -e
+          for target in \
+            darwin/amd64 darwin/arm64 \
+            linux/amd64 linux/arm64 linux/arm \
+            windows/amd64 windows/arm64 \
+            android/arm64 \
+            freebsd/amd64; do
+            os="${target%/*}"; arch="${target#*/}"
+            echo "-> ${os}/${arch}"
+            CGO_ENABLED=0 GOOS="$os" GOARCH="$arch" \
+              go build -trimpath -o /dev/null .
+          done
+
+      # 两条 go install 路径都必须能编译，否则 README 里的安装命令是假的。
+      - name: go install 路径可编译
+        shell: bash
+        run: |
+          set -e
+          go build -o /dev/null .
+          go build -o /dev/null ./cmd/huojianqiang
+
+      # Windows 的测试二进制必须能编译：go vet 会做类型检查但不跑测试，
+      # 这里额外编译一次测试包，避免只在 Windows 上出现的编译错误漏网。
+      - name: windows 测试包可编译
+        shell: bash
+        run: |
+          set -e
+          CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go vet ./...
+          out="$(mktemp -d)/tests.exe"
+          CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go test -c -o "$out" ./internal/...

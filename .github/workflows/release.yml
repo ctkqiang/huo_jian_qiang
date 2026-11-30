@@ -1,47 +1,152 @@
-name: 构建火煎枪
+name: Release
+
+# 三种触发方式：
+#   1) 手工推送 tag（v1.2.3）→ 自动发布；
+#   2) Actions 页面 workflow_dispatch，可指定 tag；
+#   3) main 上的自动打标工作流（tag.yml）通过 workflow_call 调起。
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "要发布的 tag（如 v1.1.0），留空则用当前 ref"
+        required: false
+        type: string
+  workflow_call:
+    inputs:
+      tag:
+        description: "要发布的 tag"
+        required: true
+        type: string
 
 permissions:
   contents: write
 
-on:
-  push:
-    tags:
-      - 'v*'
+env:
+  VERSION: ${{ inputs.tag || github.ref_name }}
 
 jobs:
   build:
+    name: build (${{ matrix.goos }}/${{ matrix.goarch }})
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - goos: darwin
+            goarch: amd64
+          - goos: darwin
+            goarch: arm64
+          - goos: linux
+            goarch: amd64
+          - goos: linux
+            goarch: arm64
+          # GOARCH=arm 在发布侧统一打成 armv7（32 位 ARM 板卡与旧手机）
+          - goos: linux
+            goarch: arm
+            arch_label: armv7
+          - goos: windows
+            goarch: amd64
+          - goos: windows
+            goarch: arm64
+          # Termux：GOOS=android 是 Termux 下 go build 的目标三元组
+          - goos: android
+            goarch: arm64
+          - goos: freebsd
+            goarch: amd64
+
     steps:
-      - name: 检出代码
-        uses: actions/checkout@v4
-      
-      - name: 设置 Go
-        uses: actions/setup-go@v4
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
         with:
-          go-version: '1.21'
-      
+          go-version-file: go.mod
+          cache: true
+
+      - name: 计算资产名
+        id: meta
+        env:
+          GOOS: ${{ matrix.goos }}
+          GOARCH: ${{ matrix.goarch }}
+          ARCH_LABEL: ${{ matrix.arch_label }}
+        run: |
+          version="${VERSION#v}"
+          arch="${ARCH_LABEL:-$GOARCH}"
+          asset="huojianqiang_${version}_${GOOS}_${arch}"
+
+          if [ "$GOOS" = "windows" ]; then
+            echo "asset=${asset}.zip" >> "$GITHUB_OUTPUT"
+            echo "binary=huojianqiang.exe" >> "$GITHUB_OUTPUT"
+          else
+            echo "asset=${asset}.tar.gz" >> "$GITHUB_OUTPUT"
+            echo "binary=huojianqiang" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: 构建
+        env:
+          GOOS: ${{ matrix.goos }}
+          GOARCH: ${{ matrix.goarch }}
         run: |
           mkdir -p dist
-          
-          # Linux (x64, x86)
-          GOOS=linux GOARCH=amd64 go build -o dist/huojianqiang-linux-amd64 .
-          GOOS=linux GOARCH=386 go build -o dist/huojianqiang-linux-386 .
-          
-          # Windows (x64, x86)
-          GOOS=windows GOARCH=amd64 go build -o dist/huojianqiang-windows-amd64.exe .
-          GOOS=windows GOARCH=386 go build -o dist/huojianqiang-windows-386.exe .
-          
-          # FreeBSD (x64, x86)
-          GOOS=freebsd GOARCH=amd64 go build -o dist/huojianqiang-freebsd-amd64 .
-          GOOS=freebsd GOARCH=386 go build -o dist/huojianqiang-freebsd-386 .
-          
-          # macOS (x64, arm64)
-          GOOS=darwin GOARCH=amd64 go build -o dist/huojianqiang-darwin-amd64 .
-          GOOS=darwin GOARCH=arm64 go build -o dist/huojianqiang-darwin-arm64 .
-      
-      - name: 创建发布版
-        uses: ncipollo/release-action@v1
+          CGO_ENABLED=0 GOOS="$GOOS" GOARCH="$GOARCH" \
+            go build -trimpath \
+              -ldflags "-s -w -X github.com/ctkqiang/huo_jian_qiang/internal/constants.BuildVersion=${VERSION}" \
+              -o "dist/${{ steps.meta.outputs.binary }}" .
+
+      - name: 打包
+        run: |
+          set -e
+          cp README.md LICENSE dist/ 2>/dev/null || cp README.md dist/
+          cd dist
+
+          if [ "${{ matrix.goos }}" = "windows" ]; then
+            zip -9 "${{ steps.meta.outputs.asset }}" huojianqiang.exe README.md
+          else
+            chmod +x huojianqiang
+            tar -czf "${{ steps.meta.outputs.asset }}" huojianqiang README.md
+          fi
+
+          ls -la
+
+      - uses: actions/upload-artifact@v4
         with:
-          artifacts: "dist/*"
-          token: ${{ secrets.GITHUB_TOKEN }}
+          name: ${{ steps.meta.outputs.asset }}
+          path: dist/${{ steps.meta.outputs.asset }}
+          if-no-files-found: error
+
+  release:
+    name: publish
+    needs: build
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 收集产物
+        uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+
+      # 校验文件让用户下载后能自行验证完整性。
+      - name: 生成 sha256
+        run: |
+          set -e
+          version="${VERSION#v}"
+          cd artifacts
+          ls -la
+          sha256sum * > "huojianqiang_${version}_checksums.txt"
+          cat "huojianqiang_${version}_checksums.txt"
+
+      - name: 发布
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ env.VERSION }}
+          name: ${{ env.VERSION }}
+          generate_release_notes: true
+          files: |
+            artifacts/*
+          fail_on_unmatched_files: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

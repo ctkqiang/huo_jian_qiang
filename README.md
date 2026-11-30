@@ -1,8 +1,32 @@
-# 火尖枪- 专业登录页面凭证暴力破解测试工具
+# 火尖枪 huojianqiang
+
+<p align="center">
+  <code>HTTP</code> · <code>MySQL</code> · <code>并发字典测试</code> · Go 1.22+ · 单文件二进制
+</p>
+
+<p align="center">
+  <a href="https://github.com/ctkqiang/huo_jian_qiang/actions/workflows/ci.yml"><img src="https://github.com/ctkqiang/huo_jian_qiang/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="https://github.com/ctkqiang/huo_jian_qiang/releases"><img src="https://img.shields.io/github/v/release/ctkqiang/huo_jian_qiang?color=red" alt="release"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPLv3-blue" alt="license"></a>
+</p>
+
+`huojianqiang` 是面向**已授权目标**的登录凭据批量测试工具：给定一个登录接口或 MySQL 服务，
+用字典跑一遍用户名 / 密码组合，输出可用凭据。
+
+- **一个二进制**：Windows / macOS / Linux / FreeBSD / Termux 都能直接跑，无 Python、无 root、无 CGO。
+- **两条安装路径**：`go install` 一条命令装好，或下 Releases 里的预编译包。
+- **判定可配置**：命中状态码、失败标记文本都能指定，不再「200 就算成功」。
+- **打不挂目标**：全局限速（不是每线程各限各的）、响应体上限、目标不可达自动熔断。
+- **可中断**：Ctrl-C 立即收尾并打印统计，不会留下半截字典（下载走临时文件 + 原子改名）。
+- **脚本友好**：退出码区分完成 / 运行错误 / 参数错误，`NO_COLOR` 与非 TTY 自动输出纯文本。
+
+> 仅可用于你**拥有书面授权**的目标。认证尝试会留在目标与防火墙日志里。
+
+---
 
 ## 法律风险与免责声明（务必阅读）
-```
 
+```
 【深求科技教育用途软件使用免责声明与法律风险声明】
 
 一、法律依据：
@@ -46,622 +70,406 @@
 请用户务必慎重下载及使用网络软件，避免因轻率行为导致不可挽回的法律后果。
 
 网络安全不是儿戏，技术学习需守规矩，愿你我共同维护绿色互联网环境。
-
 ```
 
-## 1. 项目概述
+工具内置一条硬护栏：`--Host` 指向 `.gov.cn` 时直接拒绝执行并退出（退出码 2）。
+护栏不是授权证明，授权仍需你自己确认。
 
-火尖枪是一款专为安全测试和性能验证设计的高性能HTTP批量请求工具。该工具能够自动化执行大规模的用户名/密码组合测试，支持高度可配置的请求参数和多线程并发处理。
+---
 
-### 1.1 核心功能和使用场景
+## 安装
 
-#### 核心功能
-- **批量凭证测试**：从指定的用户文件和密码文件中读取组合，自动生成并发送HTTP请求
-- **多协议支持**：完整支持HTTP GET和POST方法
-- **并发控制**：可配置的线程池实现高效并发请求
-- **智能延迟**：支持请求间隔设置，避免触发服务器防护机制
-- **详细日志**：实时记录请求状态、响应代码和响应内容
-- **自动文件管理**：支持特殊标记(*U*, *P*)自动下载和生成测试文件
-
-#### 典型应用场景
-- **Web应用安全测试**：自动化检测弱密码和默认凭证
-- **API压力测试**：模拟真实用户行为进行接口负载测试
-- **渗透测试辅助**：在授权范围内进行安全漏洞验证
-- **功能回归测试**：验证登录系统的稳定性和正确性
-
-### 1.2 技术特点和优势
-
-| 特性 | 优势说明 |
-|------|----------|
-| **高性能并发** | 基于Go协程的轻量级并发模型，支持数千并发请求 |
-| **智能错误处理** | 自动识别429限流、超时、连接中断等异常状态 |
-| **灵活配置** | 命令行参数驱动，无需修改代码即可适应不同测试场景 |
-| **可扩展架构** | 模块化设计，易于添加新的协议支持和功能扩展 |
-| **详细监控** | 实时进度显示和响应数据分析 |
-
-## 2. 使用指南
-
-### 2.1 完整操作流程
-
-以下示例展示了针对WordPress登录页面的批量测试：
+### go install（推荐）
 
 ```bash
-go run main.go \
-  --Host "https://xxxx.xxxxxxxx" \
-  -m "POST" \
-  -u "*U*" \
-  -p "*P*" \
-  -a "username={user}&password={pass}" \
-  -d 1 \
-  -t 10
+# 推荐：二进制名 huojianqiang
+go install github.com/ctkqiang/huo_jian_qiang/cmd/huojianqiang@latest
+huojianqiang version
+
+# 根包安装：二进制名 huo_jian_qiang
+go install github.com/ctkqiang/huo_jian_qiang@latest
+huo_jian_qiang version
 ```
 
-**执行流程详解：**
+装指定版本或从源码目录：
 
-1. **初始化阶段**
-   - 解析命令行参数和配置文件
-   - 自动下载密码字典文件(`rockyou.txt`)
-   - 生成默认用户列表文件(`users.txt`)
-   - 显示配置摘要信息
-
-2. **文件处理阶段**
 ```bash
-   19:39:10 【火尖枪】: [信息] ┌─ 链接:         https://xxxxxxxxxxxx/xxxxx
-   19:39:10 【火尖枪】: [信息] ├─ 用户文件:      downloads/data/users.txt
-   19:39:10 【火尖枪】: [信息] ├─ 密码文件:      downloads/data/rockyou.txt
-   19:39:10 【火尖枪】: [信息] ├─ 请求体:        username={user}&password={pass}
-   19:39:10 【火尖枪】: [信息] ├─ 线程数:        10
-   19:39:10 【火尖枪】: [信息] ├─ 请求方法:      POST
-   19:39:10 【火尖枪】: [信息] └─ 延迟:          1 秒
-   19:36:58 【火尖枪】: [信息] 状态码：200
-   19:36:58 【火尖枪】: [信息] 响应长度：3160 字节
-   19:36:58 【火尖枪】: [信息]     响应体预览：
-   19:36:58 【火尖枪】: [信息]    ┌──────────────────────────────────────
-  19:36:58 【火尖枪】: [信息]    │ username=admin&password=morgan
-  19:36:58 【火尖枪】: [信息]    └──────────────────────────────────────
-  19:36:58 【火尖枪】: [信息] -> 请求成功: 状态码=200, 响应长度=3160
+go install github.com/ctkqiang/huo_jian_qiang/cmd/huojianqiang@v1.1.0
+go install ./...     # 在仓库根目录，两个入口一起装
 ```
 
-3. **请求执行阶段**
-   - 启动10个并发工作协程
-   - 按1秒间隔发送请求
-   - 实时监控和记录响应状态
+两条路径都指向同一份实现，差别只有二进制名：`huojianqiang` 与 `huo_jian_qiang`。
+本文余下的命令统一用 `huojianqiang`，用根包安装的把它替换成 `huo_jian_qiang` 即可。
 
-4. **结果展示阶段**
-   ```
-   19:39:36 【火尖枪】: [信息] -> 请求成功: 状态码=429, 响应长度=1168
-   19:39:36 【火尖枪】: [警告] 收到429状态码, 请求被限制, 建议增加延迟后重试
-   19:39:36 【火尖枪】: [信息] 请求成功！
-   19:39:36 【火尖枪】: [信息] 状态码：200
-   19:39:36 【火尖枪】: [信息] 响应长度：3160 字节
-   ```
+`go install` 会把二进制放到 `$(go env GOPATH)/bin`，确认该目录在 `PATH` 里即可。
 
-### 2.2 参数说明
+### 预编译二进制
 
-| 参数名 | 类型 | 必填 | 默认值 | 说明 |
-|--------|------|------|--------|------|
-| `--Host` | string | 是 | 无 | 目标地址，支持HTTP URL(`http://...`)或MySQL DSN(`mysql://...`) |
-| `-m` | string | 是 | GET | 请求方法：GET/POST（MySQL模式下忽略） |
-| `-u` | string | 是 | 无 | 用户名字段文件，支持特殊标记`*U*`自动生成 |
-| `-p` | string | 是 | 无 | 密码字段文件，支持特殊标记`*P*`自动下载 |
-| `-a` | string | 是 | 无 | 请求体模板，支持{user}和{pass}占位符（MySQL模式可填任意值） |
-| `-d` | int | 否 | 0 | 请求间隔时间（秒），用于避免触发限流 |
-| `-t` | int | 否 | 1 | 并发线程数，控制同时执行的请求/连接数量 |
-| `--help` | flag | 否 | 无 | 显示帮助信息 |
+到 [Releases](https://github.com/ctkqiang/huo_jian_qiang/releases) 下载对应平台的包，
+解压后把 `huojianqiang` 放进 `PATH`：
 
-### 2.3 请求体模板示例
+| 平台 | 资产名示例 |
+| --- | --- |
+| macOS (Apple Silicon) | `huojianqiang_1.1.0_darwin_arm64.tar.gz` |
+| macOS (Intel) | `huojianqiang_1.1.0_darwin_amd64.tar.gz` |
+| Linux x86_64 | `huojianqiang_1.1.0_linux_amd64.tar.gz` |
+| Linux ARM64 | `huojianqiang_1.1.0_linux_arm64.tar.gz` |
+| Windows | `huojianqiang_1.1.0_windows_amd64.zip` |
+| Termux / Android | `huojianqiang_1.1.0_android_arm64.tar.gz` |
+
+每个版本附带 `huojianqiang_<版本>_checksums.txt`，下载后可自行校验：
 
 ```bash
-# WordPress样式登录
--a "log={user}&pwd={pass}&wp-submit=登录&redirect_to=..."
+sha256sum -c huojianqiang_1.1.0_checksums.txt
+```
 
-# 基础认证样式
+### Termux（Android）
+
+```bash
+pkg update && pkg install golang
+go install github.com/ctkqiang/huo_jian_qiang/cmd/huojianqiang@latest
+huojianqiang version
+```
+
+或者直接拿发布包里的 `android_arm64` 资产：
+
+```bash
+pkg install wget
+wget https://github.com/ctkqiang/huo_jian_qiang/releases/download/v1.1.0/huojianqiang_1.1.0_android_arm64.tar.gz
+tar -xzf huojianqiang_1.1.0_android_arm64.tar.gz
+chmod +x huojianqiang
+mv huojianqiang $PREFIX/bin/
+```
+
+从源码构建 Termux 产物（在 Termux 内或任意主机上交叉编译都行）：
+
+```bash
+make termux          # 产出 build/huojianqiang-termux-arm64
+make install-termux  # 直接装到 $PREFIX/bin
+```
+
+Termux 说明：
+
+- 全程 `CGO_ENABLED=0`，纯 Go 静态构建，不需要 clang / 也 不需要 root。
+- 字典默认落在当前目录的 `downloads/`，想放到共享存储：
+  `export HUOJIANGQIANG_DATA_DIR=~/storage/shared/huojianqiang`（先 `termux-setup-storage`）。
+- Termux 默认镜像不带 `ping`，本工具不做 ICMP 探测，不受影响。
+
+### 从源码构建
+
+```bash
+git clone https://github.com/ctkqiang/huo_jian_qiang
+cd huo_jian_qiang
+make build            # build/huojianqiang
+make install          # 安装到 GOPATH/bin（二进制名 huojianqiang）
+make cross-build      # 9 个目标，含 android/arm64
+```
+
+---
+
+## 快速开始
+
+```bash
+# WordPress 登录
+huojianqiang --Host https://example.com/wp-login.php \
+  -m POST \
+  -a "log={user}&pwd={pass}&wp-submit=Login" \
+  -t 10 -d 1
+
+# 通用表单（模板与并发走默认值）
+huojianqiang --Host https://example.com/api/login
+
+# MySQL
+huojianqiang --Host mysql://127.0.0.1:3306 -t 5 -d 1
+```
+
+第一次运行会自动准备字典：
+
+- `<data-dir>/data/users.txt` —— 内置 100 个常见用户名，已存在则不覆盖；
+- `<data-dir>/data/rockyou.txt` —— 按需下载，已存在则跳过（`--refresh-wordlist` 强制重下）。
+
+`data-dir` 默认是当前目录下的 `downloads/`，可用 `--data-dir` 或环境变量
+`HUOJIANGQIANG_DATA_DIR` 改。
+
+执行流程：
+
+```
+┌──────────────────────────────────────────────────────────────┐
+│ 火尖枪 HUOJIANGQIANG                                         │
+│ 授权范围内的登录凭据批量测试工具                             │
+│ 版本                                                  v1.1.0 │
+└──────────────────────────────────────────────────────────────┘
+
+运行参数 ───────────────────────────────────────────────────────
+  目标地址   https://example.com/wp-login.php
+  用户字典   downloads/data/users.txt
+  密码字典   downloads/data/rockyou.txt
+  请求模板   log={user}&pwd={pass}&wp-submit=Login
+  请求方法   POST
+  并发/间隔  10 线程 · 1 秒
+  超时       30 秒
+  命中状态码 200
+  结果输出   仅日志
+────────────────────────────────────────────────────────────────
+
+21:03:11 目标类型: HTTP · 方法 POST · 并发 10 · 间隔 1 秒 · 超时 30 秒
+21:03:11 测试矩阵: 5 用户 × 96099 密码 = 480495 次尝试
+[进度] ███░░░░░░░░░░░░░░░░░░░ 4810/480495 (1.0%) · 命中 0 · 481.0 次/秒 · 剩余 16m29s
+21:05:47 [重点] [命中] admin:password · 状态码 200 · 长度 3160 · 耗时 112ms
+
+收尾统计 ───────────────────────────────────────────────────────
+  尝试       480495/480495 (100.0%)
+  命中       1
+  失败       480494
+  错误       0
+  耗时       8m52s
+  速率       907.1 次/秒
+────────────────────────────────────────────────────────────────
+21:12:03 [重点] 共找到 1 组可用凭据
+```
+
+说明：
+
+- 交互终端打印带框 banner 与原地刷新的进度行（含进度条和预计剩余时间）；
+- 输出被重定向到文件 / 管道时自动去掉 banner、进度条与颜色，只留纯文本，
+  方便 `grep` 与留档；
+- 配置块、收尾块用中日韩字符宽度对齐，中文标签和英文字段不会错位。
+
+---
+
+## 参数说明
+
+| 参数 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `--Host`, `-H` | string | 必填 | 目标地址，见下表 |
+| `-u` | string | `*U*` | 用户字典，`*U*` = 内置默认 |
+| `-p` | string | `*P*` | 密码字典，`*P*` = 自动下载 rockyou |
+| `--data-dir` | string | `downloads` | 字典根目录（env: `HUOJIANGQIANG_DATA_DIR`） |
+| `--no-download` | bool | false | 禁止联网下载字典，缺失时报错退出 |
+| `--refresh-wordlist` | bool | false | 强制重新下载密码字典 |
+| `-a` | string | `username={user}&password={pass}` | 请求体模板，支持 `{user}` `{pass}` |
+| `-m` | string | `GET` | HTTP 方法 `GET` / `POST`（MySQL 模式忽略） |
+| `-d` | int | `0` | **全局**请求间隔（秒），所有线程共享 |
+| `-t` | int | `1` | 并发数（env: `HUOJIANGQIANG_THREADS`） |
+| `--timeout` | int | `30` | 单次请求超时（秒） |
+| `--success-codes` | string | `200` | 判定为命中的状态码，逗号分隔 |
+| `--fail-marker` | string | 空 | 响应包含该文本时判为失败，**优先于状态码** |
+| `--out` | string | 空 | 命中凭据追加写入的文件（权限 0600） |
+| `-v`, `-verbose` | bool | false | 打开解释性输出，逐条打印判定结果 |
+| `--progress` | bool | TTY | 强制打开进度行 |
+| `--no-progress` | bool | false | 关闭进度行 |
+| `--version` | bool | false | 打印版本后退出 |
+| `--help`, `-h` | bool | false | 打印帮助 |
+
+### 目标地址写法
+
+| 写法 | 含义 |
+| --- | --- |
+| `http://127.0.0.1/login.php` | Web 登录表单 / API |
+| `https://example.com:8443/admin` | 带端口与路径 |
+| `example.com/wp-login.php` | 缺省 scheme 按 `http` 处理 |
+| `mysql://127.0.0.1:3306` | MySQL 服务 |
+| `mysql://db.example.com:3307/appdb` | 指定端口与库名 |
+| `mysql://root:secret@tcp(h:3306)/app` | go-sql-driver DSN 写法 |
+
+DSN 里内嵌的 `user:pass` 会作为**第一组候选**追加进字典，方便先验证一组已知凭证。
+
+### 请求体模板示例
+
+```bash
+# WordPress
+-a "log={user}&pwd={pass}&wp-submit=Login"
+
+# 通用表单
 -a "username={user}&password={pass}&submit=Login"
 
-# JSON格式请求
+# JSON 载荷（以 { 或 [ 开头即按 JSON 处理，不做百分号编码）
 -a '{"username":"{user}","password":"{pass}"}'
 ```
 
-### 2.4 文件格式规范
-
-**用户文件示例** (`downloads/data/users.txt`):
-```
-admin
-administrator
-root
-user
-test
-```
-
-**密码文件示例** (`downloads/data/rockyou.txt`):
-```
-password
-123456
-admin123
-qwerty
-letmein
-```
-
-### 2.5 MySQL数据库连接测试
-
-火尖枪支持对MySQL数据库进行用户名和密码的批量测试。当检测到`--Host`参数包含`mysql`关键字时，系统会自动切换到MySQL测试模式。
-
-#### 2.5.1 命令语法示例
-
-```bash
-go run main.go \
-  --Host "mysql://root:123456@tcp(127.0.0.1:3306)/" \
-  -u "*U*" \
-  -p "*P*" \
-  -a "dummy" \
-  -d 1 \
-  -t 10
-```
-
-**参数解释：**
-- `--Host`: MySQL连接字符串，支持标准DSN格式
-- `-u`: 用户名字典文件路径，支持`*U*`自动生成默认文件
-- `-p`: 密码字典文件路径，支持`*P*`自动下载rockyou.txt
-- `-a`: 请求体参数（MySQL模式下可填写任意值，但必须提供）
-- `-d`: 请求间隔时间（秒），避免触发数据库连接限制
-- `-t`: 并发线程数，控制同时建立的数据库连接数量
-
-#### 2.5.2 MySQL连接字符串格式
-
-火尖枪支持多种MySQL连接字符串格式：
-
-**标准DSN格式：**
-```
-mysql://用户名:密码@tcp(主机:端口)/数据库名
-```
-
-**示例：**
-- `mysql://root:password@tcp(localhost:3306)/test`
-- `mysql://admin:admin123@tcp(192.168.1.100:3306)/production`
-- `mysql://user:@tcp(127.0.0.1:3306)/` (空密码)
-- `mysql://:password@tcp(127.0.0.1:3306)/` (空用户名)
-
-**简化格式（自动补全）：**
-- `mysql://127.0.0.1:3306` → 自动转换为 `mysql://root:@tcp(127.0.0.1:3306)/`
-- `mysql://localhost` → 自动转换为 `mysql://root:@tcp(localhost:3306)/`
-
-#### 2.5.3 参数说明参考
-
-MySQL测试使用与HTTP测试相同的命令行参数，详细参数说明请参考[2.2 参数说明](#22-参数说明)章节。
-
-**MySQL测试特别注意事项：**
-- `--Host`参数必须使用MySQL DSN格式（`mysql://...`）
-- `-m`参数在MySQL模式下被忽略，但必须提供
-- `-a`参数在MySQL模式下可填写任意值，但必须提供
-- 建议根据数据库性能合理设置`-t`（线程数）和`-d`（延迟）参数
-
-#### 2.5.4 安全注意事项
-
-1. **合法授权**：仅对拥有合法授权的数据库进行测试，严禁未经授权访问他人数据库
-2. **生产环境**：避免直接在生产数据库上测试，建议使用测试环境或隔离的数据库实例
-3. **连接限制**：合理设置`-d`延迟参数，避免对数据库造成过大压力或触发防火墙规则
-4. **敏感信息**：MySQL连接字符串中包含用户名和密码，避免在日志或公共场合泄露
-5. **网络隔离**：确保测试环境与生产环境网络隔离，防止误操作影响生产服务
-
-#### 2.5.5 环境配置示例
-
-**测试环境配置：**
-```bash
-# 本地MySQL测试
-export MYSQL_HOST="mysql://root:@tcp(localhost:3306)/testdb"
-export USERS_FILE="downloads/data/users.txt"
-export PASSWORDS_FILE="downloads/data/rockyou.txt"
-
-go run main.go \
-  --Host "$MYSQL_HOST" \
-  -u "$USERS_FILE" \
-  -p "$PASSWORDS_FILE" \
-  -a "dummy" \
-  -d 2 \
-  -t 5
-```
-
-**Docker环境测试：**
-```bash
-# 连接Docker中的MySQL容器
-go run main.go \
-  --Host "mysql://root:testpassword@tcp(172.17.0.2:3306)/appdb" \
-  -u "*U*" \
-  -p "*P*" \
-  -a "dummy" \
-  -d 1 \
-  -t 8
-```
-
-**云数据库测试：**
-```bash
-# AWS RDS MySQL测试
-go run main.go \
-  --Host "mysql://admin:CloudPass123@tcp(database-1.xxx.us-east-1.rds.amazonaws.com:3306)/application" \
-  -u "custom_users.txt" \
-  -p "custom_passwords.txt" \
-  -a "dummy" \
-  -d 3 \
-  -t 4
-```
-
-#### 2.5.6 故障排除指南
-
-| 问题现象 | 可能原因 | 解决方案 |
-|----------|----------|----------|
-| **连接被拒绝** | 1. 数据库服务未运行<br>2. 防火墙阻止连接<br>3. 主机地址错误 | 1. 检查MySQL服务状态<br>2. 验证防火墙规则(3306端口)<br>3. 确认主机IP和端口正确 |
-| **认证失败** | 1. 用户名或密码错误<br>2. 用户没有远程连接权限<br>3. 密码策略限制 | 1. 使用正确的凭证组合<br>2. 授予用户远程访问权限<br>3. 检查密码复杂度要求 |
-| **连接超时** | 1. 网络延迟过高<br>2. 数据库负载过大<br>3. 连接池耗尽 | 1. 增加`-d`延迟参数<br>2. 减少`-t`线程数<br>3. 检查数据库性能 |
-| **协议不支持** | 1. 使用了错误的连接格式<br>2. MySQL版本不兼容 | 1. 使用正确的DSN格式<br>2. 确认MySQL版本支持 |
-| **文件不存在** | 1. 字典文件路径错误<br>2. 自动下载失败 | 1. 检查文件路径是否正确<br>2. 手动下载字典文件 |
-
-#### 2.5.7 敏感参数警告
-
-**重要安全警告**：
-
-1. **连接字符串泄露风险**：MySQL DSN包含数据库凭证，严禁提交到版本控制系统或公开分享
-2. **字典文件内容**：密码字典文件可能包含常见密码，妥善保管防止被恶意利用
-3. **日志记录**：工具会记录连接尝试信息，测试完成后建议清理日志文件
-4. **环境变量**：使用环境变量存储敏感参数，避免在命令行历史中暴露
-
-#### 2.5.8 环境变量迁移说明
-
-为提升安全性，建议将敏感参数迁移到环境变量中：
-
-**传统方式（不安全）：**
-```bash
-go run main.go --Host "mysql://root:MyPassword123@tcp(127.0.0.1:3306)/" ...
-```
-
-**环境变量方式（推荐）：**
-```bash
-export DB_DSN="mysql://root:MyPassword123@tcp(127.0.0.1:3306)/"
-go run main.go --Host "$DB_DSN" ...
-```
-
-**高级配置（.env文件）：**
-```bash
-# 创建.env文件
-echo 'DB_DSN="mysql://root:MyPassword123@tcp(127.0.0.1:3306)/"' > .env
-echo 'USERS_FILE="downloads/data/users.txt"' >> .env
-echo 'PASSWORDS_FILE="downloads/data/rockyou.txt"' >> .env
-
-# 使用环境变量
-export $(cat .env | xargs)
-go run main.go --Host "$DB_DSN" -u "$USERS_FILE" -p "$PASSWORDS_FILE" ...
-```
-
-#### 2.5.9 连接验证方法
-
-在开始批量测试前，建议先验证数据库连接是否正常：
-
-**手动验证连接：**
-```bash
-# 使用单个已知正确的凭证测试
-go run main.go \    
-  -Host "mysql://db.example.com:3306" \
-  -u "*U*" \
-  -p "*P*" \
-  -a "db_specific_test" \
-  -t 8
-```
-
-**使用测试脚本验证：**
-```bash
-# 创建测试脚本 test_mysql.sh
-#!/bin/bash
-DSN="$1"
-USER="$2"
-PASS="$3"
-echo "测试连接: $USER@$DSN"
-# 使用工具验证连接
-```
-
-#### 2.5.10 线程数推荐
-
-根据不同的测试场景，推荐以下线程数配置：
-
-| 测试场景 | 推荐线程数 | 推荐延迟 | 说明 |
-|----------|------------|----------|------|
-| **本地数据库** | 10-20 | 0-1秒 | 低延迟环境可适度提高并发 |
-| **远程数据库** | 5-10 | 2-5秒 | 网络延迟较高，减少并发 |
-| **云数据库** | 8-15 | 1-3秒 | 云服务弹性较好，中等并发 |
-| **敏感生产环境** | 2-5 | 5-10秒 | 最小化对生产系统的影响 |
-| **性能压测** | 20-50 | 0秒 | 仅在授权下进行压力测试 |
-
-> **性能提示**：过高的线程数可能导致数据库连接池耗尽或触发安全防护，建议从低线程数开始逐步增加。
-
-## 3. 技术原理
-
-### 3.1 核心算法和工作原理
-![原理](./doc/huojianqiang_sequence.png)
-
-#### 3.1.1 多线程调度算法
-
-```go
-// 伪代码：并发请求调度核心逻辑
-func processFiles(cfg *Config) error {
-    users := readLines(cfg.UsersFile)    // 读取用户列表
-    passwords := readLines(cfg.PasswordsFile) // 读取密码列表
-    
-    semaphore := make(chan struct{}, cfg.Threads) // 创建信号量控制并发数
-    
-    for _, user := range users {
-        for _, password := range passwords {
-            wg.Add(1)
-            semaphore <- struct{}{} // 获取信号量
-            
-            go func(u, p string) {
-                defer wg.Done()
-                defer func() { <-semaphore }() // 释放信号量
-                
-                if cfg.Delay > 0 {
-                    time.Sleep(time.Duration(cfg.Delay) * time.Second)
-                }
-                
-                processRequest(cfg, u, p) // 执行单个请求
-            }(user, password)
-        }
-    }
-    
-    wg.Wait() // 等待所有协程完成
-    return nil
-}
-```
-
-#### 3.1.2 限流检测与处理机制
-
-当检测到HTTP 429状态码（请求过多）时，系统会自动记录警告并提供优化建议：
-
-```
-19:39:36 【火尖枪】: [警告] 收到429状态码, 请求被限制, 建议增加延迟后重试
-```
-
-**限流处理策略：**
-1. **立即降频**：当前线程暂停执行
-2. **智能建议**：推荐增加`-d`参数值
-3. **状态记录**：标记该请求组合为受限状态
-4. **继续执行**：不中断整体测试流程
-
-#### 3.1.3 请求构建与发送
-
-```go
-func processRequest(cfg *Config, user, password string) {
-    // 1. 模板变量替换
-    requestBody := strings.ReplaceAll(cfg.RequestBody, "{user}", user)
-    requestBody = strings.ReplaceAll(requestBody, "{pass}", password)
-    
-    // 2. 根据方法选择发送方式
-    switch strings.ToUpper(cfg.Method) {
-    case "POST":
-        response, statusCode, err = http.PostRequest(cfg.Url, requestBody, 30)
-    case "GET":
-        response, statusCode, err = http.GetRequest(cfg.Url, requestBody, 30)
-    }
-    
-    // 3. 结果分析与记录
-    if statusCode == 200 {
-        logger.Infof("✅ 请求成功！用户=%s, 密码=%s", user, password)
-    } else if statusCode == 429 {
-        logger.Warnf("⚠️ 请求受限！建议增加延迟参数")
-    }
-}
-```
-
-### 3.2 关键数据结构
-
-```go
-// 配置结构体
-type Config struct {
-    Url           string // 目标URL
-    UsersFile     string // 用户文件路径
-    PasswordsFile string // 密码文件路径
-    RequestBody   string // 请求体模板
-    Delay         int    // 请求间隔(秒)
-    Threads       int    // 并发线程数
-    Method        string // 请求方法
-}
-
-// 单个请求结果
-type RequestResult struct {
-    Username    string    // 测试用户名
-    Password    string    // 测试密码
-    StatusCode  int       // HTTP状态码
-    Response    string    // 响应内容
-    Success     bool      // 是否成功
-    Timestamp   time.Time // 请求时间
-}
-```
-
-## 4. 系统架构
-
-### 4.1 整体设计思路
-
-huō jiàn qiáng采用**模块化管道架构**，各组件通过清晰定义的接口进行通信。系统设计遵循单一职责原则，每个模块专注于特定功能领域。
-
-### 4.2 核心组件架构
-
-```
-┌─────────────────────────────────────────────────────────────┐
-│                     命令行接口层 (CLI)                        │
-│  • 参数解析与验证                                          │
-│  • 配置文件管理                                            │
-│  • 用户交互反馈                                            │
-└───────────────────────┬─────────────────────────────────────┘
-                        │
-┌───────────────────────▼─────────────────────────────────────┐
-│                    业务逻辑层 (Core)                         │
-│  ┌─────────────┐  ┌─────────────┐  ┌─────────────┐        │
-│  │ 文件处理器  │  │ 请求调度器  │  │ 结果分析器  │        │
-│  │ • 文件读取  │  │ • 并发控制  │  │ • 状态解析  │        │
-│  │ • 内容解析  │  │ • 速率限制  │  │ • 数据统计  │        │
-│  │ • 格式验证  │  │ • 错误重试  │  │ • 报告生成  │        │
-│  └─────────────┘  └─────────────┘  └─────────────┘        │
-└───────────────────────┬─────────────────────────────────────┘
-                        │
-┌───────────────────────▼─────────────────────────────────────┐
-│                    基础设施层 (Infrastructure)                │
-│  ┌─────────────┐  ┌─────────────┐  ┌─────────────┐        │
-│  │ HTTP客户端  │  │ 文件下载器  │  │ 日志系统    │        │
-│  │ • 请求发送  │  │ • 远程获取  │  │ • 分级日志  │        │
-│  │ • 响应处理  │  │ • 本地缓存  │  │ • 格式美化  │        │
-│  │ • 超时控制  │  │ • 校验验证  │  │ • 文件输出  │        │
-│  └─────────────┘  └─────────────┘  └─────────────┘        │
-└─────────────────────────────────────────────────────────────┘
-```
-
-### 4.3 数据流与组件交互
-
-1. **配置阶段**：CLI层解析参数 → 验证配置有效性 → 初始化各组件
-2. **准备阶段**：文件下载器获取字典 → 文件处理器验证格式 → 生成测试矩阵
-3. **执行阶段**：调度器分配任务 → HTTP客户端发送请求 → 记录响应结果
-4. **分析阶段**：结果分析器处理数据 → 生成统计报告 → 输出测试摘要
-
-### 4.4 异常处理机制
-
-系统实现了分层的异常处理策略：
-
-- **网络层异常**：自动重试机制，可配置重试次数
-- **应用层异常**：状态码分析，提供针对性建议
-- **系统层异常**：资源释放保障，避免内存泄漏
-- **用户层异常**：友好错误提示，指导正确使用
-
-## 5. 性能优化建议
-
-### 5.1 并发参数调优
-
-| 场景类型 | 推荐线程数 | 推荐延迟 | 说明 |
-|----------|------------|----------|------|
-| 本地测试 | 10-20 | 0-1秒 | 低延迟环境可提高并发 |
-| 远程测试 | 5-10 | 2-5秒 | 避免触发目标服务器防护 |
-| 云服务测试 | 15-30 | 1-3秒 | 利用云服务弹性扩展能力 |
-| 敏感系统 | 3-5 | 5-10秒 | 对生产系统的最小影响 |
-
-### 5.2 内存使用优化
-
-- **流式文件读取**：避免一次性加载大文件到内存
-- **结果分页存储**：定期将结果写入磁盘释放内存
-- **连接池复用**：重用HTTP连接减少开销
-- **协程数量控制**：根据系统资源动态调整
-
-## 6. 安全与合规
-
-### 6.1 使用注意事项
-
-1. **合法授权**：仅在被明确授权的系统上进行测试
-2. **风险告知**：测试前评估对目标系统的影响
-3. **数据保护**：妥善保管测试过程中产生的敏感数据
-4. **速率控制**：遵守目标系统的服务条款和使用限制
-
-### 6.2 合规性建议
-
-- 在测试前获取书面授权
-- 明确测试范围和时限
-- 记录所有测试活动以备审计
-- 测试完成后清理测试数据
+编码规则：`GET` 查询串与表单体会对 `{user}` `{pass}` 做百分号编码，
+所以密码里的 `&` `=` 不会打散字段结构；JSON 载荷保持原样，避免引号被转义成 `%22`。
+
+### 判定规则
+
+1. 响应体包含 `--fail-marker` 文本 → **失败**（登录页常用 200 + 「用户名或密码错误」）；
+2. 否则状态码落在 `--success-codes` 里 → **命中**；
+3. 状态码 429 → 计入限流并提示增大 `-d` / 减小 `-t`；
+4. 其余 → 失败。
+
+### 退出码
+
+| 码 | 含义 |
+| --- | --- |
+| 0 | 运行完成 |
+| 1 | 运行期错误（字典缺失、目标不可达、参数之外的失败） |
+| 2 | 参数错误（含 `.gov.cn` 护栏拦截） |
+| 130 | 用户 Ctrl-C 中止 |
 
 ---
 
-##  开源项目赞助计划
+## MySQL 模式
 
-### 用捐赠助力发展
+```bash
+huojianqiang --Host "mysql://127.0.0.1:3306" -u "*U*" -p "*P*" -d 1 -t 5
+huojianqiang --Host "mysql://root:secret@tcp(192.168.1.10:3306)/app" -t 8
+```
 
-感谢您使用本项目！您的支持是开源持续发展的核心动力。  
-每一份捐赠都将直接用于：  
-- 服务器与基础设施维护（魔法城堡的维修费哟~）  
-- 新功能开发与版本迭代（魔法技能树要升级哒~）  
-- 文档优化与社区建设（魔法图书馆要扩建呀~）
+- 判定只看**握手是否通过**：`PingContext` 成功即为有效凭据；
+- 认证被拒（1045 / 1044）→ 计入失败继续换；
+- 网络层问题（拒绝连接 / 超时 / 2003 / 2013）→ 计入错误，连续 3 次即熔断中止，
+  不会把 96k 个密码对着一个关掉的端口打完；
+- 连接串由驱动的 `FormatDSN` 生成，凭证里的 `@` `:` `/` 不会拼出错误的 DSN。
 
-点滴支持皆能汇聚成海，让我们共同打造更强大的开源工具！  
-（小仙子们在向你比心哟~）
+注意：
+
+- 仅在**测试或隔离环境**上跑，避免对生产库造成连接压力；
+- 合理设置 `-d` 与 `-t`，MySQL 默认 `max_connections` 并不高；
+- 连接串含凭证，不要写进版本库或贴到公开场合。
 
 ---
 
-### 全球捐赠通道
+## 输出与日志
 
-#### 国内用户
+- `[重点]` 高亮行 = 命中，方便 `grep`；
+- `[警告]` = 限流、可恢复的请求失败；
+- `[错误]` = 需要人工关注的问题（目标不可达、字典缺失）；
+- 配置块 / 收尾块不带时间戳与级别前缀，值列按显示宽度对齐，扫一眼就能核对；
+- 进度行每 10 秒刷新一次：交互终端原地更新并带进度条与预计剩余时间，
+  非交互输出退化成普通信息行，`--progress` / `--no-progress` 可覆盖。
 
-<div align="center" style="margin: 40px 0">
+颜色与终端：
+
+- 非 TTY（管道 / 重定向）自动去色，拿到的是纯文本；
+- `NO_COLOR=1` 关闭颜色；
+- `CLICOLOR_FORCE=1` 或 `FORCE_COLOR=1` 强制上色（`| less -R`、截图留档）。
+
+---
+
+## 工作方式
+
+### 并发与限速
+
+- **worker 池**：`-t` 个 worker 从任务队列取活，不会为 48 万个组合各开一个 goroutine；
+- **全局令牌**：`-d` 是全局限速，不是每个线程各限各的。
+  `-t 10 -d 1` 表示**每秒总共 1 次**请求；想要每秒 10 次就用 `-t 10 -d 0`。
+  限速的目的是不把目标打挂，所以必须是全局口径。
+
+### 熔断
+
+HTTP 连续 5 次、MySQL 连续 3 次失败且**从未收到过任何响应**时判定目标不可达并中止，
+避免对一个没开端口的目标白跑一整轮字典。
+
+### 字典落地
+
+下载走「临时文件 + `rename`」原子落盘，中途失败不会留下半截字典；
+已存在的字典不会被覆盖，用户自定义的 `users.txt` 永远安全。
+
+### 响应体上限
+
+单次响应最多读 8 MiB，超出标记为截断。96k 次请求 × 无上限响应是内存耗尽的经典组合。
+
+---
+
+## 跨平台
+
+| 平台 | 二进制 | 备注 |
+| --- | --- | --- |
+| macOS | `darwin/amd64`, `darwin/arm64` | ioctl 取终端宽度与 TTY 判定 |
+| Linux | `linux/amd64`, `linux/arm64`, `linux/armv7` | 含 WSL |
+| Windows | `windows/amd64`, `windows/arm64` | `GetConsoleMode` 判定 TTY |
+| Termux / Android | `android/arm64` | 无 ping 也能跑 |
+| FreeBSD | `freebsd/amd64` | 纯 Go 静态构建 |
+
+全部目标 `CGO_ENABLED=0`，产物是静态单文件。
+
+---
+
+## 开发
+
+```bash
+make help            # 打印帮助
+make build           # build/huojianqiang
+make install         # go install 到 GOPATH/bin
+make test            # go test ./...
+make test-race       # 带 race 检测
+make cover           # 覆盖率
+make vet             # go vet ./...
+make check           # gofmt 检查
+make lint            # check + test + vet + cross-build
+make cross-build     # 9 个目标（含 android/arm64）
+make termux          # Termux 产物
+make smoke           # 命令行行为冒烟
+make release-dry-run # 发版前完整自检
+make run ARGS="--Host http://127.0.0.1/login -m POST"
+```
+
+测试覆盖：目标地址解析（HTTP / MySQL / DSN 三种写法）、参数解析与环境变量优先级、
+字典下载与原子落盘、HTTP 请求与编码、命中判定（状态码 + 失败标记）、
+worker 池与熔断、MySQL DSN 往返与错误分类、`.gov.cn` 护栏。
+`tests/cli_smoke.sh` 覆盖参数校验的端到端退出码。
+
+### 目录结构
+
+```
+huo_jian_qiang/
+├── main.go                     # go install <module> 的入口
+├── cmd/huojianqiang/main.go    # go install <module>/cmd/huojianqiang 的入口
+├── internal/
+│   ├── app/                    # 运行流程编排（两个 main 共用）
+│   ├── config/                 # flag 解析、校验、帮助文案
+│   ├── constants/              # 版本注入、默认值、调色板
+│   ├── target/                 # --Host 解析（HTTP / MySQL / DSN）
+│   ├── runner/                 # worker 池、全局限速、统计、熔断
+│   ├── httpclient/             # 请求发送、编码、响应上限
+│   ├── mysql/                  # 握手认证、DSN 构造、错误分类
+│   ├── download/               # 字典下载与用户表生成（原子落盘）
+│   ├── warning/                # .gov.cn 合规护栏
+│   ├── ui/                     # 显示宽度计算、进度条、对齐与截断
+│   └── logger/                 # 分级日志、NO_COLOR、TTY 探测
+├── tests/cli_smoke.sh          # 命令行行为冒烟
+├── .github/workflows/          # CI、Release、main 自动打标
+└── makefile
+```
+
+---
+
+## 发布流程
+
+- `main` 有提交 → `tag.yml` 计算下一个次版本（`v0.1.0` 起步，`v1.0.1` → `v1.1.0`），
+  打 tag 并调起 `release.yml`。提交信息带 `[skip release]` 可跳过；
+- 也可手工 `git push origin v1.1.0`，或在 Actions 页面 `workflow_dispatch` 指定 tag；
+- `release.yml` 为 9 个目标构建静态二进制，打包为 `tar.gz` / `zip`，生成
+  `huojianqiang_<版本>_checksums.txt`，然后创建 GitHub Release。
+
+---
 
 <div align="center">
-<table>
-<tr>
-<td align="center" width="300">
-<img src="https://github.com/ctkqiang/ctkqiang/blob/main/assets/IMG_9863.jpg?raw=true" width="200" />
-<br />
-<strong>支付宝</strong>（小企鹅在收金币哟~）
-</td>
-<td align="center" width="300">
-<img src="https://github.com/ctkqiang/ctkqiang/blob/main/assets/IMG_9859.JPG?raw=true" width="200" />
-<br />
-<strong>微信支付</strong>（小绿龙在收金币哟~）
-</td>
-</tr>
-</table>
-</div>
-</div>
 
-#### 国际用户
+<h2>支持</h2>
 
-<div align="center" style="margin: 40px 0">
-  <a href="https://qr.alipay.com/fkx19369scgxdrkv8mxso92" target="_blank">
-    <img src="https://img.shields.io/badge/Alipay-全球支付-00A1E9?style=flat-square&logo=alipay&logoColor=white&labelColor=008CD7">
-  </a>
-  
-  <a href="https://ko-fi.com/F1F5VCZJU" target="_blank">
-    <img src="https://img.shields.io/badge/Ko--fi-买杯咖啡-FF5E5B?style=flat-square&logo=ko-fi&logoColor=white">
-  </a>
-  
-  <a href="https://www.paypal.com/paypalme/ctkqiang" target="_blank">
-    <img src="https://img.shields.io/badge/PayPal-安全支付-00457C?style=flat-square&logo=paypal&logoColor=white">
-  </a>
-  
-  <a href="https://donate.stripe.com/00gg2nefu6TK1LqeUY" target="_blank">
-    <img src="https://img.shields.io/badge/Stripe-企业级支付-626CD9?style=flat-square&logo=stripe&logoColor=white">
-  </a>
-</div>
+<p>如果本项目对你有帮助，欢迎请我喝杯咖啡</p>
+
+<br/>
+
+<strong>微信扫码捐赠</strong><br/><br/>
+<img src="https://raw.gitcode.com/ctkqiang_sr/ctkqiang_sr/raw/main/mm_reward_qrcode_1778988737577.png"
+     alt="微信扫码捐赠"
+     width="240"
+     style="border-radius: 12px; box-shadow: 0 4px 12px rgba(0,0,0,0.15);" />
+
+<br/><br/>
+
+<a href="https://ko-fi.com/F1F5VCZJU"><img src="https://img.shields.io/badge/Ko--fi-买杯咖啡-FF5E5B?style=flat-square&logo=ko-fi&logoColor=white" alt="Ko-fi"></a>
+<a href="https://www.paypal.com/paypalme/ctkqiang"><img src="https://img.shields.io/badge/PayPal-安全支付-00457C?style=flat-square&logo=paypal&logoColor=white" alt="PayPal"></a>
 
 ---
 
 ### 开发者社交图谱
 
-#### 技术交流
-
-<div align="center" style="margin: 20px 0">
-  <a href="https://github.com/ctkqiang" target="_blank">
-    <img src="https://img.shields.io/badge/GitHub-开源仓库-181717?style=for-the-badge&logo=github">
-  </a>
-  
-  <a href="https://stackoverflow.com/users/10758321/%e9%92%9f%e6%99%ba%e5%bc%ba" target="_blank">
-    <img src="https://img.shields.io/badge/Stack_Overflow-技术问答-F58025?style=for-the-badge&logo=stackoverflow">
-  </a>
-  
-  <a href="https://www.linkedin.com/in/ctkqiang/" target="_blank">
-    <img src="https://img.shields.io/badge/LinkedIn-职业网络-0A66C2?style=for-the-badge&logo=linkedin">
-  </a>
-</div>
-
-#### 社交互动
-
-<div align="center" style="margin: 20px 0">
-  <a href="https://www.instagram.com/ctkqiang" target="_blank">
-    <img src="https://img.shields.io/badge/Instagram-生活瞬间-E4405F?style=for-the-badge&logo=instagram">
-  </a>
-  
-  <a href="https://twitch.tv/ctkqiang" target="_blank">
-    <img src="https://img.shields.io/badge/Twitch-技术直播-9146FF?style=for-the-badge&logo=twitch">
-  </a>
-  
-  <a href="https://github.com/ctkqiang/ctkqiang/blob/main/assets/IMG_9245.JPG?raw=true" target="_blank">
-    <img src="https://img.shields.io/badge/微信公众号-钟智强-07C160?style=for-the-badge&logo=wechat">
-  </a>
-
-<div align="center" style="margin: 20px 0">
-  <img src="https://raw.githubusercontent.com/ctkqiang/ctkqiang/refs/heads/main/assets/%E6%89%AB%E7%A0%81_%E6%90%9C%E7%B4%A2%E8%81%94%E5%90%88%E4%BC%A0%E6%92%AD%E6%A0%B7%E5%BC%8F-%E7%99%BD%E8%89%B2%E7%89%88.png" alt="扫码赞助-白色版" width="300"/>
-  <br />
-  <em>微信扫码，一键赞助（小精灵们在等你哟~）</em>
-</div>
-</div>
+<a href="https://github.com/ctkqiang"><img src="https://img.shields.io/badge/GitHub-开源仓库-181717?style=for-the-badge&logo=github" alt="GitHub"></a>
+<a href="https://stackoverflow.com/users/10758321/%e9%92%9f%e6%99%ba%e5%bc%ba"><img src="https://img.shields.io/badge/Stack_Overflow-技术问答-F58025?style=for-the-badge&logo=stackoverflow" alt="Stack Overflow"></a>
+<a href="https://www.linkedin.com/in/ctkqiang/"><img src="https://img.shields.io/badge/LinkedIn-职业网络-0A66C2?style=for-the-badge&logo=linkedin" alt="LinkedIn"></a>
 
 ---
 
@@ -669,10 +477,11 @@ huō jiàn qiáng采用**模块化管道架构**，各组件通过清晰定义�
 
 > "世界由代码驱动，安全靠你我守护。"
 
-无论你是网络安全研究员、CTF 挑战者、自由极客，还是热爱数学与工程的探索者，这个项目都向你敞开怀抱。
-欢迎你 fork、魔改、重构、注入灵感，它是工具，也是信仰。
-
-但请铭记心底：
-
 > **技术本无善恶，使用才有底线。**
 > 愿你在这个开源项目中，找到属于自己的价值与乐趣。
+
+---
+
+## License
+
+GPLv3 — 见 [LICENSE](LICENSE)。
