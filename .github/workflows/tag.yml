@@ -1,7 +1,10 @@
 name: Tag
 
-# main 有提交就自动算下一个 patch 版本并打 tag，打完直接调起 release.yml。
+# main 有提交就自动算下一个次版本号并打 tag，然后以可复用工作流调起 release.yml。
 # 提交信息带 [skip release] 可跳过。
+#
+# 为什么用 workflow_call 而不是「git push tag 触发 release」：GITHUB_TOKEN
+# 推送 tag 不会触发新的 workflow（GitHub 阻止令牌递归触发），必须显式调用。
 on:
   push:
     branches: [main]
@@ -13,6 +16,11 @@ jobs:
   tag:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+
+    outputs:
+      version: ${{ steps.next.outputs.version }}
+      skip: ${{ steps.next.outputs.skip }}
+
     steps:
       - uses: actions/checkout@v4
         with:
@@ -41,7 +49,7 @@ jobs:
           echo "version=$next" >> "$GITHUB_OUTPUT"
           echo "下一个版本: $next（当前: ${latest:-无}）"
 
-      - name: 打 tag 并触发发布
+      - name: 打 tag
         if: steps.next.outputs.skip != 'true'
         shell: bash
         run: |
@@ -49,11 +57,21 @@ jobs:
           version="${{ steps.next.outputs.version }}"
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
+
+          if git rev-parse "$version" >/dev/null 2>&1; then
+            echo "$version 已存在，跳过打标"
+            exit 0
+          fi
+
           git tag "$version"
           git push origin "$version"
 
-      - name: 调起 Release
-        if: steps.next.outputs.skip != 'true'
-        uses: ./.github/workflows/release.yml
-        with:
-          tag: ${{ steps.next.outputs.version }}
+  release:
+    needs: tag
+    if: needs.tag.outputs.skip != 'true' && needs.tag.outputs.version != ''
+    uses: ./.github/workflows/release.yml
+    with:
+      tag: ${{ needs.tag.outputs.version }}
+    permissions:
+      contents: write
+    secrets: inherit

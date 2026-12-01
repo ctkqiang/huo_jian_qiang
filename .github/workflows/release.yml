@@ -58,6 +58,10 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
+        with:
+          # tag 推送时 github.ref 就是 tag；由 tag.yml 以 workflow_call 调起时
+          # github.ref 是 main，必须显式检出目标 tag，否则发布物与 tag 不一致。
+          ref: ${{ inputs.tag || github.ref }}
 
       - uses: actions/setup-go@v5
         with:
@@ -122,6 +126,8 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref }}
 
       - name: 收集产物
         uses: actions/download-artifact@v4
