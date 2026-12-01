@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -289,7 +290,9 @@ func TestHTTPWritesHitsToFile(t *testing.T) {
 	if err != nil {
 		t.Fatalf("stat 失败: %v", err)
 	}
-	if info.Mode().Perm() != 0o600 {
+	// Windows 不实现 Unix 权限位，os.OpenFile 的 0600 会被忽略，
+	// Mode().Perm() 恒为 0666，这条断言只在类 Unix 上有意义。
+	if runtime.GOOS != "windows" && info.Mode().Perm() != 0o600 {
 		t.Errorf("命中文件权限 = %o, 期望 600", info.Mode().Perm())
 	}
 }

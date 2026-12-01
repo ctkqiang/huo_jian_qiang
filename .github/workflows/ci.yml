@@ -159,5 +159,7 @@ jobs:
         run: |
           set -e
           CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go vet ./...
-          out="$(mktemp -d)/tests.exe"
+          # -o 必须指向目录：多包不能共用一个输出文件，go 会为每个包
+          # 生成 <pkg>.test.exe。
+          out="$(mktemp -d)/"
           CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go test -c -o "$out" ./internal/...
